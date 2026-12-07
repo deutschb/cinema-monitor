@@ -38,6 +38,10 @@ tr:last-child td{border-bottom:0}
 .up{color:var(--ok)}
 .empty{padding:30px;text-align:center;color:var(--mute)}
 .note{font-size:12px;color:var(--mute);margin-top:18px}
+.hist-ctrl{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px}
+input{font:inherit;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:#fff}
+.hm{margin-bottom:12px}.hm h3{margin:0 0 4px;font-size:16px}.hm .sub{margin-bottom:8px}
+button.lnk{font:inherit;padding:7px 12px;border:1px solid var(--line);border-radius:8px;background:#fff;cursor:pointer}
 @media(max-width:700px){header,main{padding-inline:14px}.hide-m{display:none}}
 </style>
 </head>
@@ -67,6 +71,17 @@ tr:last-child td{border-bottom:0}
     <div class="card"><b>לפי שעה</b><div id="byHour"></div></div>
     <div class="card"><b>לפי אולם קולנוע</b><div id="byCinema"></div></div>
   </div>
+
+  <h2>היסטוריית הקרנות</h2>
+  <div class="hist-ctrl">
+    <input id="hQ" type="search" list="movieList" placeholder="חיפוש לפי שם סרט">
+    <datalist id="movieList"></datalist>
+    <input id="hDate" type="date" title="יום ההצגה">
+    <select id="hCin"></select>
+    <button class="lnk" id="hClear">ניקוי</button>
+  </div>
+  <div class="sub" id="hSum" style="margin-bottom:8px"></div>
+  <div id="hist"></div>
 
   <h2>כל ההקרנות</h2>
   <div style="overflow-x:auto"><table id="tbl"></table></div>
@@ -165,12 +180,38 @@ function fillFilters(){
   opt('fMovie','כל הסרטים',DATA.screenings.map(s=>s.movie));
   ['fCinema','fMovie','fWhen'].forEach(id=>$(id).onchange=render);
 }
+
+// ---------- history (past screenings) ----------
+function renderHistory(){
+  const q=$('hQ').value.trim().toLowerCase(), day=$('hDate').value, cin=$('hCin').value, now=Date.now();
+  const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  const list=DATA.screenings.filter(s=>{const d=new Date(s.start);
+    return d<now&&(!q||s.movie.toLowerCase().includes(q))&&(!day||ymd(d)===day)&&(!cin||s.cinema===cin)});
+  if(!list.length){$('hSum').textContent='';$('hist').innerHTML='<div class="card empty">לא נמצאו הקרנות שהסתיימו לפי הסינון הזה.</div>';return}
+  const sold=list.reduce((a,s)=>a+s.sold,0), cap=list.reduce((a,s)=>a+s.capacity,0);
+  $('hSum').textContent=`${list.length} הקרנות · ${sold.toLocaleString('he')} כרטיסים · תפוסה משוקללת ${pct(cap?sold/cap:0)}`;
+  const by={}; for(const s of list)(by[s.movie]=by[s.movie]||[]).push(s);
+  const movies=Object.entries(by).sort((a,b)=>b[1].length-a[1].length).slice(0,40);
+  $('hist').innerHTML=movies.map(([m,arr])=>{
+    arr.sort((a,b)=>a.start<b.start?1:-1);
+    const so=arr.reduce((x,s)=>x+s.sold,0), ca=arr.reduce((x,s)=>x+s.capacity,0);
+    return `<div class="card hm"><h3>${m}</h3><div class="sub">${arr.length} הקרנות · ${so.toLocaleString('he')} כרטיסים · תפוסה ממוצעת ${pct(ca?so/ca:0)}</div>
+    <div style="overflow-x:auto"><table><thead><tr><th>מועד</th><th>קולנוע</th><th>אולם</th><th>נמכרו</th><th>תפוסה</th></tr></thead><tbody>`+
+    arr.slice(0,60).map(s=>`<tr><td class="num">${fmtDT(s.start)}</td><td>${s.cinema}</td><td>${s.hall||''}</td><td class="num">${s.sold}/${s.capacity}</td><td><div class="pct"><div class="track"><div class="fill" style="width:${occ(s)*100}%"></div></div><span class="num">${pct(occ(s))}</span></div></td></tr>`).join('')+
+    `</tbody></table></div></div>`}).join('');
+}
+function fillHistory(){
+  $('movieList').innerHTML=[...new Set(DATA.screenings.map(s=>s.movie))].sort().map(v=>`<option value="${v}">`).join('');
+  $('hCin').innerHTML='<option value="">כל הקולנועים</option>'+[...new Set(DATA.screenings.map(s=>s.cinema))].sort().map(v=>`<option>${v}</option>`).join('');
+  ['hQ','hDate','hCin'].forEach(id=>{$(id).oninput=renderHistory;$(id).onchange=renderHistory});
+  $('hClear').onclick=()=>{$('hQ').value='';$('hDate').value='';$('hCin').value='';renderHistory()};
+}
 async function init(){
   try{ const r=await fetch('data.json?'+Date.now()); if(r.ok){const j=await r.json(); if(j.screenings&&j.screenings.length) DATA=j;} }catch(e){}
   if(!DATA) DATA=demoData();
   const m=$('mode'); m.textContent=DATA.demo?'נתוני דמו – עדיין לא נאספו נתונים אמיתיים':'נתונים אמיתיים'; if(!DATA.demo) m.classList.add('live');
   $('updated').textContent='עודכן: '+new Date(DATA.generated).toLocaleString('he-IL');
-  fillFilters(); render();
+  fillFilters(); fillHistory(); render(); renderHistory();
 }
 init();
 </script>
