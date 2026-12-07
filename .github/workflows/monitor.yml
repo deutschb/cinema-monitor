@@ -26,7 +26,11 @@ jobs:
           pip install playwright
           playwright install --with-deps chromium
       - name: Collect seat snapshots
-        run: python scraper/monitor.py
+        run: python -u scraper/monitor.py
+        continue-on-error: true
+      - name: Collect Hot Cinema snapshots
+        run: python -u scraper/hot.py
+        continue-on-error: true
       - name: Commit data
         if: always()
         run: |
