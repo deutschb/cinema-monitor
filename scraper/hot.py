@@ -92,7 +92,7 @@ def go_to_day(page, day_index):
 
 def movie_screenings(page, url):
     page.goto(url, wait_until="domcontentloaded", timeout=45000)
-    page.wait_for_selector(".dates a", timeout=15000)
+    page.wait_for_selector(".dates a", state="attached", timeout=20000)
     title = page.title().split("|")[-1].strip()
     found = []
     for d in range(DAYS_AHEAD):
@@ -117,7 +117,7 @@ def snapshot(browser, url, s):
     try:
         page = ctx.new_page()
         page.goto(url, wait_until="domcontentloaded", timeout=45000)
-        page.wait_for_selector(".dates a", timeout=15000)
+        page.wait_for_selector(".dates a", state="attached", timeout=20000)
         go_to_day(page, s["day"])
         if not page.evaluate(CLICK_JS, [s["branch"], s["version"], s["hour"]]):
             return None
@@ -146,11 +146,19 @@ def main():
         movies = movie_urls(page)
         print("[hot] movies found: %d" % len(movies), flush=True)
         todo = []
+        diag = 0
         for mid, url in movies.items():
             try:
                 title, found = movie_screenings(page, url)
             except Exception as e:
                 print("[hot] movie %s skipped: %s" % (mid, type(e).__name__), flush=True)
+                if diag < 2:
+                    diag += 1
+                    try:
+                        n = page.evaluate("() => document.querySelectorAll('.dates a').length")
+                        print("[hot] DIAG title=%r dates_links=%s" % (page.title()[:60], n), flush=True)
+                    except Exception:
+                        pass
                 continue
             for f in found:
                 start = "%s %s:00" % (f["date"], f["hour"])
