@@ -14,29 +14,37 @@ concurrency:
 
 jobs:
   run:
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     timeout-minutes: 120
+    env:
+      PYTHONUTF8: "1"
+      PYTHONIOENCODING: "utf-8"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - name: Install Playwright
+        shell: powershell
         run: |
           pip install playwright
-          playwright install --with-deps chromium
+          playwright install chromium
       - name: Collect seat snapshots
+        shell: powershell
         run: python -u scraper/monitor.py
         continue-on-error: true
       - name: Collect Hot Cinema snapshots
+        shell: powershell
         run: python -u scraper/hot.py
         continue-on-error: true
       - name: Commit data
         if: always()
+        shell: powershell
         run: |
           git config user.name "cinema-monitor-bot"
           git config user.email "bot@users.noreply.github.com"
           git add -A data docs
-          git commit -m "data $(date -u +%F-%H%M)" || exit 0
+          git commit -m "data $(Get-Date -Format 'yyyy-MM-dd-HHmm')"
+          if ($LASTEXITCODE -ne 0) { exit 0 }
           git pull --rebase
           git push
