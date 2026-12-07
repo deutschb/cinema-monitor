@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: monitor
+  group: monitor-local
   cancel-in-progress: false
 
 jobs:
