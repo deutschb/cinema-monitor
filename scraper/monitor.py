@@ -32,6 +32,8 @@ TENANTS = {
     "cinema_city": {"name": "סינמה סיטי", "base": "https://tickets.cinema-city.co.il", "seed": 907907},
 }
 
+NAMES = {**{k: v["name"] for k, v in TENANTS.items()}, "hot": "הוט סינמה"}
+
 HORIZON_NEAR_H = 72        # normal runs: screenings in the next 3 days
 HORIZON_FAR_D = 21         # one run per day covers the next 3 weeks
 MAX_PROBES = 600           # id probes per cinema per run
@@ -187,7 +189,7 @@ def build_site_data():
             continue
         k = f"{r['tenant']}:{r['id']}"
         s = scr.setdefault(k, {
-            "key": k, "tenant": r["tenant"], "cinema": TENANTS[r["tenant"]]["name"],
+            "key": k, "tenant": r["tenant"], "cinema": NAMES.get(r["tenant"], r["tenant"]),
             "branch": r["branch"], "hall": r["hall"], "movie": r["movie"],
             "start": start.isoformat(timespec="minutes"), "capacity": r["total"],
             "sold": 0, "history": [],
