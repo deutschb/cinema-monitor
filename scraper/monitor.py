@@ -219,7 +219,7 @@ def build_site_data():
         s["sold"] = r["taken"]
         s["history"].append([r["ts"], r["taken"]])
     for s in scr.values():  # long-term memory: old screenings keep only first and last point
-        if parse_il(s["start"]) < detail_cutoff and len(s["history"]) > 2:
+        if datetime.fromisoformat(s["start"]) < detail_cutoff and len(s["history"]) > 2:
             s["history"] = [s["history"][0], s["history"][-1]]
     DOCS.mkdir(exist_ok=True)
     out = {"generated": now_il().isoformat(timespec="minutes"), "demo": False,
