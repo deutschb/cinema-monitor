@@ -200,7 +200,7 @@ def build_site_data():
     p = DATA / "snapshots.jsonl"
     if not p.exists():
         return
-    cutoff = now_il() - timedelta(days=45)
+    detail_cutoff = now_il() - timedelta(days=45)  # keep full history curve only for recent screenings
     scr = {}
     for line in p.read_text(encoding="utf-8").splitlines():
         try:
@@ -208,8 +208,6 @@ def build_site_data():
         except ValueError:
             continue
         start = parse_il(r["start"])
-        if start < cutoff:
-            continue
         k = f"{r['tenant']}:{r['id']}"
         s = scr.setdefault(k, {
             "key": k, "tenant": r["tenant"], "cinema": NAMES.get(r["tenant"], r["tenant"]),
@@ -220,6 +218,9 @@ def build_site_data():
         s["capacity"] = r["total"]
         s["sold"] = r["taken"]
         s["history"].append([r["ts"], r["taken"]])
+    for s in scr.values():  # long-term memory: old screenings keep only first and last point
+        if parse_il(s["start"]) < detail_cutoff and len(s["history"]) > 2:
+            s["history"] = [s["history"][0], s["history"][-1]]
     DOCS.mkdir(exist_ok=True)
     out = {"generated": now_il().isoformat(timespec="minutes"), "demo": False,
            "screenings": sorted(scr.values(), key=lambda s: s["start"])}
