@@ -40,6 +40,8 @@ MAX_PROBES = 600           # id probes per cinema per run
 MAX_MISSES = 150           # stop probing after this many empty ids in a row
 PAGE_DELAY_S = 1.0         # politeness delay between pages
 MAX_SNAPSHOTS_PER_TENANT = 250
+MAX_TENANT_S = 25 * 60     # hard time limit per cinema per run
+MAX_FAILS_IN_ROW = 6      # give up on a cinema after this many failures in a row
 
 COUNT_JS = """() => {
   const hits = [...document.querySelectorAll('rect.seat-hit-area')];
@@ -61,9 +63,6 @@ META_JS = """async (id) => {
   } catch (e) { return null; }
 }"""
 
-BLOCKED = ("google", "facebook", "doubleclick", "tiktok", "linkedin", "userway", "clarity", "hotjar")
-
-
 def now_il():
     return datetime.now(IL)
 
@@ -83,16 +82,7 @@ def save_state(state):
 
 
 def new_context(browser):
-    ctx = browser.new_context(locale="he-IL", timezone_id="Asia/Jerusalem")
-
-    def handler(route):
-        req = route.request
-        if req.resource_type in ("image", "font", "media") or any(b in req.url for b in BLOCKED):
-            return route.abort()
-        return route.continue_()
-
-    ctx.route("**/*", handler)
-    return ctx
+    return browser.new_context(locale="he-IL", timezone_id="Asia/Jerusalem")
 
 
 def discover(page, key, cfg, st):
@@ -130,7 +120,7 @@ def discover(page, key, cfg, st):
 
 
 def snapshot_one(page, base, pid):
-    with page.expect_response(lambda r: "seats-status" in r.url, timeout=25000):
+    with page.expect_response(lambda r: "seats-status" in r.url, timeout=20000):
         page.goto(f"{base}/order/{pid}", wait_until="domcontentloaded", timeout=45000)
     page.wait_for_selector("rect.seat-hit-area", timeout=20000)
     page.wait_for_timeout(600)
@@ -149,15 +139,48 @@ def run_tenant(browser, key, cfg, state, out_lines, full):
             (v for v in st["screenings"].values() if parse_il(v["start"]) - t_now <= horizon),
             key=lambda v: v["start"],
         )[:MAX_SNAPSHOTS_PER_TENANT]
-        ok = 0
+        events = []
+
+        def on_resp(r):
+            if "/api/" in r.url and len(events) < 60:
+                events.append("%s %s" % (r.status, r.url.split("?")[0].split("/api/")[-1]))
+
+        def on_fail(r):
+            if len(events) < 60:
+                events.append("FAILED " + r.url.split("?")[0][-70:])
+
+        def on_console(m):
+            if m.type == "error" and len(events) < 60:
+                events.append("console.error: " + m.text[:120])
+
+        page.on("response", on_resp)
+        page.on("requestfailed", on_fail)
+        page.on("console", on_console)
+        ok, fails, diag, t0 = 0, 0, 0, time.time()
         for v in todo:
+            if time.time() - t0 > MAX_TENANT_S or fails >= MAX_FAILS_IN_ROW:
+                print(f"[{key}] stopping early (fails in a row: {fails})", flush=True)
+                break
+            events.clear()
             try:
                 res = snapshot_one(page, cfg["base"], v["id"])
             except Exception as e:  # keep going on single failures
-                print(f"[{key}] {v['id']} failed: {type(e).__name__}")
+                fails += 1
+                print(f"[{key}] {v['id']} failed: {type(e).__name__}", flush=True)
+                if diag < 2:
+                    diag += 1
+                    try:
+                        body = page.inner_text("body")[:200].replace("\n", " ")
+                    except Exception:
+                        body = "?"
+                    print(f"[{key}] DIAG url={page.url.split('?')[0]} title={page.title()!r} body={body!r}", flush=True)
+                    for ev in events[:25]:
+                        print(f"[{key}] DIAG   {ev}", flush=True)
                 continue
             if res["total"] == 0:
+                fails += 1
                 continue
+            fails = 0
             ok += 1
             out_lines.append(json.dumps({
                 "ts": t_now.isoformat(timespec="seconds"),
