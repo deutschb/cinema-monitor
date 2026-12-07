@@ -21,21 +21,18 @@ jobs:
       PYTHONIOENCODING: "utf-8"
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
       - name: Install Playwright
         shell: powershell
         run: |
-          pip install playwright
-          playwright install chromium
+          py -m pip install playwright
+          py -m playwright install chromium
       - name: Collect seat snapshots
         shell: powershell
-        run: python -u scraper/monitor.py
+        run: py -u scraper/monitor.py
         continue-on-error: true
       - name: Collect Hot Cinema snapshots
         shell: powershell
-        run: python -u scraper/hot.py
+        run: py -u scraper/hot.py
         continue-on-error: true
       - name: Commit data
         if: always()
