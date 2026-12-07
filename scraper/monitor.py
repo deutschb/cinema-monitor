@@ -29,7 +29,7 @@ IL = ZoneInfo("Asia/Jerusalem")
 TENANTS = {
     "lev": {"name": "קולנוע לב", "base": "https://ticket.lev.co.il", "seed": 611833},
     "cinematheque": {"name": "סינמטק תל אביב", "base": "https://cintlv.presglobal.store", "seed": 136215},
-    "cinema_city": {"name": "סינמה סיטי", "base": "https://tickets.cinema-city.co.il", "seed": 907907},
+    "cinema_city": {"name": "סינמה סיטי", "base": "https://tickets.cinema-city.co.il", "seed": 908014},
 }
 
 NAMES = {**{k: v["name"] for k, v in TENANTS.items()}, "hot": "הוט סינמה"}
