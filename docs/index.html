@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ניטור תפוסת קולנוע</title>
+<style>
+:root{--bg:#f6f5f1;--card:#fff;--ink:#1d1d1b;--mute:#6b6a66;--line:#e4e2db;--accent:#b4232a;--ok:#2f7d4f;--mid:#c58a14;--low:#8a8a85}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Arial,sans-serif}
+header{padding:22px 28px 10px;display:flex;flex-wrap:wrap;gap:12px;align-items:baseline;justify-content:space-between}
+h1{margin:0;font-size:22px}
+.badge{font-size:12px;padding:3px 10px;border-radius:99px;background:#fde8e8;color:var(--accent)}
+.badge.live{background:#e3f3ea;color:var(--ok)}
+.sub{color:var(--mute);font-size:13px}
+main{padding:0 28px 40px;max-width:1280px;margin:auto}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:12px 0 18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+.kpi b{display:block;font-size:28px;line-height:1.2}
+.kpi span{color:var(--mute);font-size:13px}
+.filters{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px}
+select{font:inherit;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:#fff}
+h2{font-size:17px;margin:26px 0 10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+.bar{display:grid;grid-template-columns:92px 1fr 46px;gap:8px;align-items:center;margin:6px 0;font-size:13px}
+.track{height:12px;background:#efede6;border-radius:6px;overflow:hidden}
+.fill{height:100%;background:var(--accent);border-radius:6px}
+.rec{border-inline-start:4px solid var(--accent)}
+.rec p{margin:4px 0}
+.rec small{color:var(--mute)}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:14px}
+th,td{padding:9px 12px;text-align:start;border-bottom:1px solid var(--line)}
+th{background:#faf9f5;font-weight:600;color:var(--mute);font-size:12px;cursor:pointer;white-space:nowrap}
+tr:last-child td{border-bottom:0}
+.pct{display:flex;align-items:center;gap:8px;min-width:130px}
+.pct .track{flex:1;height:9px}
+.num{font-variant-numeric:tabular-nums}
+.up{color:var(--ok)}
+.empty{padding:30px;text-align:center;color:var(--mute)}
+.note{font-size:12px;color:var(--mute);margin-top:18px}
+@media(max-width:700px){header,main{padding-inline:14px}.hide-m{display:none}}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>ניטור תפוסת קולנוע</h1><div class="sub" id="updated"></div></div>
+  <span class="badge" id="mode"></span>
+</header>
+<main>
+  <div class="kpis" id="kpis"></div>
+  <div class="filters">
+    <select id="fCinema"></select>
+    <select id="fMovie"></select>
+    <select id="fWhen">
+      <option value="upcoming">הקרנות עתידיות</option>
+      <option value="past">הקרנות שהסתיימו</option>
+      <option value="all">הכל</option>
+    </select>
+  </div>
+
+  <h2>המלצות להקרנה</h2>
+  <div class="grid" id="recs"></div>
+
+  <h2>תפוסה לפי תנאי ההקרנה</h2><div class="sub" id="basis" style="margin:-4px 0 8px"></div>
+  <div class="grid">
+    <div class="card"><b>לפי יום בשבוע</b><div id="byDay"></div></div>
+    <div class="card"><b>לפי שעה</b><div id="byHour"></div></div>
+    <div class="card"><b>לפי אולם קולנוע</b><div id="byCinema"></div></div>
+  </div>
+
+  <h2>כל ההקרנות</h2>
+  <div style="overflow-x:auto"><table id="tbl"></table></div>
+  <p class="note">תפוסה = מושבים תפוסים מתוך מושבי האולם בצילום האחרון. מושבים תפוסים כוללים גם מנויים והזמנות מיוחדות. המלצות מבוססות על הקרנות עם נתונים; ככל שיצטברו יותר שבועות הן ישתפרו.</p>
+</main>
+
+<script>
+const DAYS=['ראשון','שני','שלישי','רביעי','חמישי','שישי','שבת'];
+const $=id=>document.getElementById(id);
+let DATA=null, sortKey='start', sortDir=1;
+
+// ---------- demo data (until real data exists) ----------
+function demoData(){
+  let seed=7; const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+  const cinemas=[['lev','קולנוע לב',[['לב 1',90],['לב 5',100]]],['cinematheque','סינמטק תל אביב',[['אולם 1',230],['אולם 5',58]]],['cinema_city','סינמה סיטי',[['אולם 20',149],['אולם 3',240]]],['hot','הוט סינמה',[['אולם 8',95]]]];
+  const movies=[['חתול תעלול',0.7],['הקס: עולם מכושף',0.6],['חולית 3',0.85],['סרט תיעודי: שורשים',0.35],['דרמה צרפתית: גשם',0.4],['קומדיה ישראלית',0.65],['פסטיבל ילדים',0.55],['אימה: הבית',0.5]];
+  const out=[], now=new Date();
+  for(let d=-6;d<8;d++) for(const [t,name,halls] of cinemas) for(const [hall,cap] of halls){
+    for(const h of [14,17,19,21]){
+      if(rnd()<0.35) continue;
+      const [mv,pop]=movies[Math.floor(rnd()*movies.length)];
+      const st=new Date(now.getFullYear(),now.getMonth(),now.getDate()+d,h,[0,15,30,45][Math.floor(rnd()*4)]);
+      const dow=st.getDay(); const w=(dow===5||dow===6?1.25:dow===4?1.1:0.85)*(h>=19?1.2:h<=14?0.8:1);
+      const frac=Math.min(1,Math.max(0.02,pop*w*(0.6+rnd()*0.6)*(name==='סינמטק תל אביב'?1.05:1)));
+      const final=Math.round(cap*frac), hist=[];
+      const lead=Math.min(6,Math.max(0,(st-now)/864e5<0?6:6-(st-now)/864e5));
+      for(let i=0;i<=Math.round(lead*2);i++) hist.push([new Date(st.getTime()-(6-i/2)*864e5).toISOString(),Math.round(final*Math.pow((i/2)/Math.max(lead,.5),1.6))]);
+      out.push({key:`${t}:${out.length}`,tenant:t,cinema:name,hall,movie:mv,start:st.toISOString(),capacity:cap,sold:st>now?Math.round(final*Math.min(1,Math.max(0,lead/6)*1.0)):final,history:hist});
+    }
+  }
+  return {generated:now.toISOString(),demo:true,screenings:out};
+}
+
+// ---------- helpers ----------
+const fmtDT=iso=>{const d=new Date(iso);return `${DAYS[d.getDay()]} ${d.getDate()}/${d.getMonth()+1} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`};
+const occ=s=>s.capacity?s.sold/s.capacity:0;
+const pct=x=>Math.round(x*100)+'%';
+const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
+const hourBucket=h=>h<12?'בוקר (עד 12)':h<16?'צהריים (12–16)':h<19?'אחה"צ (16–19)':h<21?'ערב (19–21)':'לילה (21+)';
+function soldLast24(s){
+  const h=s.history||[]; if(h.length<2) return null;
+  const last=h[h.length-1], cut=new Date(last[0]).getTime()-864e5;
+  let base=h[0]; for(const p of h){ if(new Date(p[0]).getTime()<=cut) base=p; }
+  return last[1]-base[1];
+}
+function groupAvg(list,keyFn,order){
+  const m={}; for(const s of list){const k=keyFn(s); (m[k]=m[k]||[]).push(occ(s));}
+  const keys=order?order.filter(k=>m[k]):Object.keys(m);
+  return keys.map(k=>({k,v:avg(m[k]),n:m[k].length}));
+}
+function bars(el,rows){
+  el.innerHTML=rows.length?rows.map(r=>`<div class="bar"><span>${r.k}</span><div class="track"><div class="fill" style="width:${r.v*100}%"></div></div><span class="num">${pct(r.v)}</span></div>`).join(''):'<div class="empty">אין מספיק נתונים</div>';
+}
+
+// ---------- render ----------
+function filtered(){
+  const c=$('fCinema').value, m=$('fMovie').value, w=$('fWhen').value, now=Date.now();
+  return DATA.screenings.filter(s=>(!c||s.cinema===c)&&(!m||s.movie===m)&&(w==='all'||(w==='past')===(new Date(s.start)<now)));
+}
+function render(){
+  const all=DATA.screenings, list=filtered();
+  const done=all.filter(s=>new Date(s.start)<Date.now());
+  const sold=list.reduce((a,s)=>a+s.sold,0), cap=list.reduce((a,s)=>a+s.capacity,0);
+  $('kpis').innerHTML=[
+    [list.length,'הקרנות בתצוגה'],[sold.toLocaleString('he'),'מושבים תפוסים'],[pct(cap?sold/cap:0),'תפוסה ממוצעת (משוקללת)'],[list.filter(s=>occ(s)>=0.95).length,'הקרנות כמעט מלאות (95%+)']
+  ].map(([b,t])=>`<div class="card kpi"><b>${b}</b><span>${t}</span></div>`).join('');
+
+  const base=done.length>=8?done:all; $('basis').textContent=done.length>=8?'מחושב לפי '+done.length+' הקרנות שהסתיימו':'מעט נתונים: מחושב גם על הקרנות שעוד לא התקיימו, ולכן התפוסה נמוכה מהסופית';
+  bars($('byDay'),groupAvg(base,s=>DAYS[new Date(s.start).getDay()],DAYS));
+  bars($('byHour'),groupAvg(base,s=>hourBucket(new Date(s.start).getHours()),['בוקר (עד 12)','צהריים (12–16)','אחה"צ (16–19)','ערב (19–21)','לילה (21+)']));
+  bars($('byCinema'),groupAvg(base,s=>s.cinema));
+
+  // recommendations: weekday x time bucket, need n>=3
+  const rb=done.length>=8?done:all;
+  const cells=groupAvg(rb,s=>DAYS[new Date(s.start).getDay()]+' · '+hourBucket(new Date(s.start).getHours())).filter(x=>x.n>=3).sort((a,b)=>b.v-a.v);
+  const cin=groupAvg(rb,s=>s.cinema).filter(x=>x.n>=3).sort((a,b)=>b.v-a.v);
+  const movies=groupAvg(rb,s=>s.movie).filter(x=>x.n>=3).sort((a,b)=>b.v-a.v);
+  const recs=[];
+  if(cells.length){const t=cells[0];recs.push(['מועד חזק',`${t.k}`,`תפוסה ממוצעת ${pct(t.v)} (${t.n} הקרנות). כדאי לשבץ כאן סרט שרוצים לחזק.`]);
+    const w=cells[cells.length-1];recs.push(['מועד חלש',`${w.k}`,`תפוסה ממוצעת ${pct(w.v)} (${w.n} הקרנות). עדיף להימנע, או לשלב בו קהל יעד ממוקד.`]);}
+  if(cin.length>1){recs.push(['אולם עם הכי הרבה ביקוש',cin[0].k,`תפוסה ממוצעת ${pct(cin[0].v)} מול ${pct(cin[cin.length-1].v)} ב${cin[cin.length-1].k}.`]);}
+  if(movies.length>1){recs.push(['סרט עם הביקוש הגבוה',movies[0].k,`תפוסה ממוצעת ${pct(movies[0].v)}. בדוק איזה תנאי הקרנה גרמו לכך לפני שמשכפלים.`]);}
+  $('recs').innerHTML=recs.length?recs.map(r=>`<div class="card rec"><small>${r[0]}</small><p><b>${r[1]}</b></p><p>${r[2]}</p></div>`).join(''):'<div class="card empty" style="grid-column:1/-1">עדיין אין מספיק הקרנות להמלצות. נדרשות לפחות 3 הקרנות לכל קבוצה.</div>';
+
+  // table
+  const cols=[['start','מועד'],['cinema','קולנוע'],['hall','אולם'],['movie','סרט'],['sold','נמכרו'],['capacity','מושבים'],['occ','תפוסה'],['d24','24 שעות אחרונות']];
+  const val=(s,k)=>k==='occ'?occ(s):k==='d24'?(soldLast24(s)??-1):s[k];
+  const rows=[...list].sort((a,b)=>{const x=val(a,sortKey),y=val(b,sortKey);return (x>y?1:x<y?-1:0)*sortDir}).slice(0,400);
+  $('tbl').innerHTML=`<thead><tr>${cols.map(c=>`<th data-k="${c[0]}">${c[1]}${sortKey===c[0]?(sortDir>0?' ▲':' ▼'):''}</th>`).join('')}</tr></thead><tbody>`+
+    (rows.length?rows.map(s=>{const d=soldLast24(s);return `<tr><td class="num">${fmtDT(s.start)}</td><td>${s.cinema}</td><td>${s.hall||''}</td><td>${s.movie}</td><td class="num">${s.sold}</td><td class="num hide-m">${s.capacity}</td><td><div class="pct"><div class="track"><div class="fill" style="width:${occ(s)*100}%"></div></div><span class="num">${pct(occ(s))}</span></div></td><td class="num hide-m ${d>0?'up':''}">${d==null?'–':(d>0?'+':'')+d}</td></tr>`}).join(''):`<tr><td colspan="8" class="empty">אין הקרנות להצגה</td></tr>`)+'</tbody>';
+  document.querySelectorAll('th').forEach(th=>th.onclick=()=>{const k=th.dataset.k;sortDir=sortKey===k?-sortDir:1;sortKey=k;render()});
+}
+function fillFilters(){
+  const opt=(id,label,vals)=>{$(id).innerHTML=`<option value="">${label}</option>`+[...new Set(vals)].sort().map(v=>`<option>${v}</option>`).join('')};
+  opt('fCinema','כל הקולנועים',DATA.screenings.map(s=>s.cinema));
+  opt('fMovie','כל הסרטים',DATA.screenings.map(s=>s.movie));
+  ['fCinema','fMovie','fWhen'].forEach(id=>$(id).onchange=render);
+}
+async function init(){
+  try{ const r=await fetch('data.json?'+Date.now()); if(r.ok){const j=await r.json(); if(j.screenings&&j.screenings.length) DATA=j;} }catch(e){}
+  if(!DATA) DATA=demoData();
+  const m=$('mode'); m.textContent=DATA.demo?'נתוני דמו – עדיין לא נאספו נתונים אמיתיים':'נתונים אמיתיים'; if(!DATA.demo) m.classList.add('live');
+  $('updated').textContent='עודכן: '+new Date(DATA.generated).toLocaleString('he-IL');
+  fillFilters(); render();
+}
+init();
+</script>
+</body>
+</html>
