@@ -118,6 +118,8 @@ function demoData(){
 // ---------- helpers ----------
 const fmtDT=iso=>{const d=new Date(iso);return `${DAYS[d.getDay()]} ${d.getDate()}/${d.getMonth()+1} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`};
 const occ=s=>s.capacity?s.sold/s.capacity:0;
+const place=s=>{const c=s.cinema;let b=(s.branch||'').replace(/^HOT CINEMA\s*/,'');if(!b)return c;if(b.startsWith(c))return b;if(s.tenant==='lev')return 'קולנוע '+b;if(s.tenant==='hot')return 'הוט סינמה '+b;if(s.tenant==='planet')return b.replace(/^פלאנט/,'יס פלאנט');return b.includes(c)?b:c+' '+b};
+const nm=s=>s.est?'–':s.sold, cp=s=>s.est?'–':s.capacity;
 const pct=x=>Math.round(x*100)+'%';
 const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
 const hourBucket=h=>h<12?'בוקר (עד 12)':h<16?'צהריים (12–16)':h<19?'אחה"צ (16–19)':h<21?'ערב (19–21)':'לילה (21+)';
@@ -171,7 +173,7 @@ function render(){
   const val=(s,k)=>k==='occ'?occ(s):k==='d24'?(soldLast24(s)??-1):s[k];
   const rows=[...list].sort((a,b)=>{const x=val(a,sortKey),y=val(b,sortKey);return (x>y?1:x<y?-1:0)*sortDir}).slice(0,400);
   $('tbl').innerHTML=`<thead><tr>${cols.map(c=>`<th data-k="${c[0]}">${c[1]}${sortKey===c[0]?(sortDir>0?' ▲':' ▼'):''}</th>`).join('')}</tr></thead><tbody>`+
-    (rows.length?rows.map(s=>{const d=soldLast24(s);return `<tr><td class="num">${fmtDT(s.start)}</td><td>${s.cinema}</td><td>${s.hall||''}</td><td>${s.movie}</td><td class="num">${s.sold}</td><td class="num hide-m">${s.capacity}</td><td><div class="pct"><div class="track"><div class="fill" style="width:${occ(s)*100}%"></div></div><span class="num">${pct(occ(s))}</span></div></td><td class="num hide-m ${d>0?'up':''}">${d==null?'–':(d>0?'+':'')+d}</td></tr>`}).join(''):`<tr><td colspan="8" class="empty">אין הקרנות להצגה</td></tr>`)+'</tbody>';
+    (rows.length?rows.map(s=>{const d=soldLast24(s);return `<tr><td class="num">${fmtDT(s.start)}</td><td>${place(s)}</td><td>${s.hall||''}</td><td>${s.movie}</td><td class="num">${nm(s)}</td><td class="num hide-m">${cp(s)}</td><td><div class="pct"><div class="track"><div class="fill" style="width:${occ(s)*100}%"></div></div><span class="num">${pct(occ(s))}</span></div></td><td class="num hide-m ${d>0?'up':''}">${d==null?'–':(d>0?'+':'')+d}</td></tr>`}).join(''):`<tr><td colspan="8" class="empty">אין הקרנות להצגה</td></tr>`)+'</tbody>';
   document.querySelectorAll('th').forEach(th=>th.onclick=()=>{const k=th.dataset.k;sortDir=sortKey===k?-sortDir:1;sortKey=k;render()});
 }
 function fillFilters(){
@@ -197,7 +199,7 @@ function renderHistory(){
     const so=arr.reduce((x,s)=>x+s.sold,0), ca=arr.reduce((x,s)=>x+s.capacity,0);
     return `<div class="card hm"><h3>${m}</h3><div class="sub">${arr.length} הקרנות · ${so.toLocaleString('he')} כרטיסים · תפוסה ממוצעת ${pct(ca?so/ca:0)}</div>
     <div style="overflow-x:auto"><table><thead><tr><th>מועד</th><th>קולנוע</th><th>אולם</th><th>נמכרו</th><th>תפוסה</th></tr></thead><tbody>`+
-    arr.slice(0,60).map(s=>`<tr><td class="num">${fmtDT(s.start)}</td><td>${s.cinema}</td><td>${s.hall||''}</td><td class="num">${s.sold}/${s.capacity}</td><td><div class="pct"><div class="track"><div class="fill" style="width:${occ(s)*100}%"></div></div><span class="num">${pct(occ(s))}</span></div></td></tr>`).join('')+
+    arr.slice(0,60).map(s=>`<tr><td class="num">${fmtDT(s.start)}</td><td>${place(s)}</td><td>${s.hall||''}</td><td class="num">${nm(s)}/${cp(s)}</td><td><div class="pct"><div class="track"><div class="fill" style="width:${occ(s)*100}%"></div></div><span class="num">${pct(occ(s))}</span></div></td></tr>`).join('')+
     `</tbody></table></div></div>`}).join('');
 }
 function fillHistory(){
