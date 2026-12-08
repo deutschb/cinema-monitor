@@ -37,7 +37,7 @@ NAMES = {**{k: v["name"] for k, v in TENANTS.items()}, "hot": "הוט סינמה
 HORIZON_NEAR_H = 72        # normal runs: screenings in the next 3 days
 HORIZON_FAR_D = 21         # one run per day covers the next 3 weeks
 MAX_PROBES = 600           # id probes per cinema per run
-MAX_MISSES = 150           # stop probing after this many empty ids in a row
+MAX_MISSES = 400           # stop probing after this many empty ids in a row
 PAGE_DELAY_S = 1.0         # politeness delay between pages
 MAX_SNAPSHOTS_PER_TENANT = 250
 MAX_TENANT_S = 25 * 60     # hard time limit per cinema per run
@@ -90,7 +90,7 @@ def discover(page, key, cfg, st):
     base = cfg["base"]
     page.goto(f"{base}/order/{cfg['seed']}", wait_until="domcontentloaded", timeout=45000)
     page.wait_for_timeout(1500)
-    start = st.get("next_id", cfg["seed"] - 300)
+    start = max(st.get("next_id", 0), cfg["seed"] - 300)
     misses, last_hit, pid, probes = 0, None, start, 0
     t_now = now_il()
     while probes < MAX_PROBES and misses < MAX_MISSES:
