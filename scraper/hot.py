@@ -151,7 +151,7 @@ def main():
             try:
                 title, found = movie_screenings(page, url)
             except Exception as e:
-                print("[hot] movie %s skipped: %s" % (mid, type(e).__name__), flush=True)
+                print("[hot] movie %s skipped: %s" % (mid, repr(e)[:150].replace(chr(10), ' ')), flush=True)
                 if diag < 2:
                     diag += 1
                     try:
