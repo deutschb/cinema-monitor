@@ -86,7 +86,7 @@ def movie_urls(page):
 
 def go_to_day(page, day_index):
     for _ in range(day_index):
-        page.click(NEXT_DAY, timeout=5000)
+        page.evaluate("() => document.querySelector('a.prev-date').click()")
         page.wait_for_timeout(1200)
 
 
@@ -99,7 +99,7 @@ def movie_screenings(page, url):
         if d > 0:
             if not page.query_selector(NEXT_DAY):
                 break
-            page.click(NEXT_DAY, timeout=5000)
+            page.evaluate("() => document.querySelector('a.prev-date').click()")
             page.wait_for_timeout(1200)
         data = page.evaluate(LIST_JS)
         date = iso_date(data["date"])
