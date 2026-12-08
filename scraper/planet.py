@@ -6,8 +6,10 @@ their own websites use. For each screening it returns the hall, the start time
 and the share of seats that are still free (availabilityRatio). Nothing is
 scraped from seat maps and nothing is reserved or bought.
 
-The service does not tell us how many seats the hall has, so occupancy is
-stored on a scale of 100 ("total" = 100) and the record is flagged est=True.
+The service does not tell us how many seats a hall has. Seat counts were read
+once from the seat maps and are stored in capacity.json (key "cinema|hall");
+sold seats = (1 - free share) * seats. For a hall missing from that file the
+occupancy is stored on a scale of 100 and the record is flagged est=True.
 """
 import json
 import pathlib
@@ -27,6 +29,8 @@ DAYS_NEAR = 3
 DAYS_FULL = 14
 DELAY_S = 0.5
 UA = "Mozilla/5.0 (compatible; cinema-monitor/1.0)"
+CAP_FILE = pathlib.Path(__file__).resolve().parent / "capacity.json"
+CAP = json.loads(CAP_FILE.read_text(encoding="utf-8")) if CAP_FILE.exists() else {}
 
 
 def get_json(url):
@@ -61,14 +65,19 @@ def collect(key, cfg, t_now, days):
                 ratio = ev.get("availabilityRatio")
                 if ratio is None and not ev.get("soldOut"):
                     continue
-                taken = 100 if ev.get("soldOut") else int(round((1 - float(ratio)) * 100))
-                taken = max(0, min(100, taken))
-                lines.append(json.dumps({
+                cap = CAP.get("%s|%s" % (c.get("displayName", ""), ev.get("auditorium", "")))
+                total = int(cap) if cap else 100
+                taken = total if ev.get("soldOut") else int(round((1 - float(ratio)) * total))
+                taken = max(0, min(total, taken))
+                rec = {
                     "ts": ts, "tenant": key, "id": "%s|%s" % (c["id"], ev["id"]),
                     "movie": films.get(ev.get("filmId"), ev.get("filmId", "")),
                     "hall": ev.get("auditorium", ""), "branch": c.get("displayName", ""),
-                    "start": start, "total": 100, "free": 100 - taken, "taken": taken, "est": True,
-                }, ensure_ascii=False))
+                    "start": start, "total": total, "free": total - taken, "taken": taken,
+                }
+                if not cap:
+                    rec["est"] = True
+                lines.append(json.dumps(rec, ensure_ascii=False))
             time.sleep(DELAY_S)
     return lines
 
