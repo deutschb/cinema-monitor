@@ -34,6 +34,14 @@ jobs:
         shell: powershell
         run: py -u scraper/hot.py
         continue-on-error: true
+      - name: Collect Rav-Hen and Planet
+        shell: powershell
+        run: py -u scraper/planet.py
+        continue-on-error: true
+      - name: Collect Herzliya Cinematheque
+        shell: powershell
+        run: py -u scraper/smarticket.py
+        continue-on-error: true
       - name: Commit data
         if: always()
         shell: powershell
