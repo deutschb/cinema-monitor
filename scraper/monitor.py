@@ -32,7 +32,7 @@ TENANTS = {
     "cinema_city": {"name": "סינמה סיטי", "base": "https://tickets.cinema-city.co.il", "seed": 908014},
 }
 
-NAMES = {**{k: v["name"] for k, v in TENANTS.items()}, "hot": "הוט סינמה"}
+NAMES = {**{k: v["name"] for k, v in TENANTS.items()}, "hot": "הוט סינמה", "ravhen": "רב חן", "planet": "פלאנט (יס פלאנט)", "cinematheque_herzliya": "סינמטק הרצליה"}
 
 HORIZON_NEAR_H = 72        # normal runs: screenings in the next 3 days
 HORIZON_FAR_D = 21         # one run per day covers the next 3 weeks
@@ -213,7 +213,7 @@ def build_site_data():
             "key": k, "tenant": r["tenant"], "cinema": NAMES.get(r["tenant"], r["tenant"]),
             "branch": r["branch"], "hall": r["hall"], "movie": r["movie"],
             "start": start.isoformat(timespec="minutes"), "capacity": r["total"],
-            "sold": 0, "history": [],
+            "sold": 0, "history": [], "est": bool(r.get("est")),
         })
         s["capacity"] = r["total"]
         s["sold"] = r["taken"]
