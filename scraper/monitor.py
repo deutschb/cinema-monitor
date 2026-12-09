@@ -195,6 +195,12 @@ def run_tenant(browser, key, cfg, state, out_lines, full):
         ctx.close()
 
 
+try:
+    CAPACITY = json.loads((pathlib.Path(__file__).resolve().parent / "capacity.json").read_text(encoding="utf-8"))
+except Exception:
+    CAPACITY = {}
+
+
 def build_site_data():
     """Aggregate snapshots.jsonl into docs/data.json for the dashboard."""
     p = DATA / "snapshots.jsonl"
@@ -207,6 +213,10 @@ def build_site_data():
             r = json.loads(line)
         except ValueError:
             continue
+        if r.get("est") and r.get("total") == 100:  # rescale old 100-scale records with measured hall size
+            cap = CAPACITY.get(f"{r['branch']}|{r['hall']}")
+            if cap:
+                r = dict(r, taken=int(round(r["taken"] * cap / 100)), total=int(cap), est=False)
         start = parse_il(r["start"])
         k = f"{r['tenant']}:{r['id']}"
         s = scr.setdefault(k, {
